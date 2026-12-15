@@ -1,0 +1,21 @@
+{
+  "name": "@ipteknesia/database",
+  "private": true,
+  "exports": { "./client": { "types": "./dist/src/client.d.ts", "default": "./dist/src/client.js" } },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "db:generate": "prisma generate --config prisma.config.ts",
+    "db:migrate": "prisma migrate dev --config prisma.config.ts",
+    "db:seed": "pnpm build && tsx prisma/seed.ts"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "7.4.2",
+    "@prisma/client": "7.4.2",
+    "pg": "8.16.3"
+  },
+  "devDependencies": {
+    "dotenv": "17.2.3",
+    "prisma": "7.4.2",
+    "tsx": "4.20.6"
+  }
+}

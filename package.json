@@ -1,0 +1,18 @@
+{
+  "name": "ipteknesia-omnichannel",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --parallel --filter @ipteknesia/web --filter @ipteknesia/api dev",
+    "build": "pnpm --filter @ipteknesia/database build && pnpm --parallel --filter @ipteknesia/web --filter @ipteknesia/api build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm --filter @ipteknesia/database build && pnpm -r typecheck",
+    "test": "pnpm --filter @ipteknesia/database build && pnpm -r test",
+    "db:generate": "pnpm --filter @ipteknesia/database db:generate",
+    "db:migrate": "pnpm --filter @ipteknesia/database db:migrate",
+    "db:seed": "pnpm --filter @ipteknesia/database db:seed"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "prettier": "3.6.2"
+  }
+}

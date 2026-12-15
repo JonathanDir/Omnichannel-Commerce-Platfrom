@@ -1,0 +1,14 @@
+node_modules/
+.next/
+dist/
+coverage/
+.env
+.env.local
+.env.production
+*.log
+*.tsbuildinfo
+apps/web/next-env.d.ts
+packages/database/prisma/generated/
+.vercel/
+.venv/
+*.zip

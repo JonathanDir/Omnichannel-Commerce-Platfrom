@@ -1,0 +1,529 @@
+generator client {
+  provider = "prisma-client"
+  output   = "./generated/client"
+  moduleFormat = "cjs"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MANAGER
+  INVENTORY_STAFF
+  CS_SUPERVISOR
+  AGENT
+  ANALYST
+  VIEWER
+}
+
+enum Channel {
+  SHOPEE
+  TOKOPEDIA
+  TIKTOK_SHOP
+  BLIBLI
+}
+
+enum ConnectionState {
+  MOCK_ONLY
+  UNVERIFIED
+  CONNECTED
+  ATTENTION
+  DISCONNECTED
+}
+
+enum OrderState {
+  PAID
+  PROCESSING
+  SHIPPED
+  CANCELLED
+}
+
+enum ConversationState {
+  OPEN
+  PENDING
+  RESOLVED
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+  INTERNAL_NOTE
+}
+
+enum DeliveryState {
+  RECEIVED
+  QUEUED
+  SENT
+  FAILED
+  UNKNOWN
+  LOCAL_ONLY
+}
+
+enum StockMovementType {
+  OPENING
+  INBOUND
+  OUTBOUND
+  ADJUSTMENT
+  RESERVATION
+  RELEASE
+  FULFILLMENT
+  RETURN
+}
+
+enum ReservationState {
+  ACTIVE
+  RELEASED
+  FULFILLED
+}
+
+enum OutboxState {
+  PENDING
+  PROCESSING
+  COMPLETED
+  RETRY
+  DEAD_LETTER
+}
+
+enum SyncRunState {
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum ReconciliationState {
+  OPEN
+  RESOLVED
+  IGNORED
+}
+
+enum OpeningApprovalState {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Tenant {
+  id             String          @id @default(cuid())
+  name           String
+  slug           String          @unique
+  createdAt      DateTime        @default(now())
+  users          User[]
+  stores         Store[]
+  products       Product[]
+  stockPools     StockPool[]
+  listings       Listing[]
+  orders         Order[]
+  orderLines     OrderLine[]
+  conversations  Conversation[]
+  messages       Message[]
+  stockMovements StockMovement[]
+  auditEvents    AuditEvent[]
+  outboxEvents   OutboxEvent[]
+  reservations   StockReservation[]
+  orderStatusHistory OrderStatusHistory[]
+  internalNotes  InternalNote[]
+  replyTemplates ReplyTemplate[]
+  syncRuns       SyncRun[]
+  reconciliationConflicts ReconciliationConflict[]
+  openingApprovals OpeningStockApproval[]
+}
+
+model User {
+  id             String          @id @default(cuid())
+  tenantId       String
+  email          String
+  name           String
+  passwordHash   String
+  role           Role            @default(AGENT)
+  active         Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sessions       Session[]
+  assigned       Conversation[]  @relation("Assignee")
+  stockMovements StockMovement[]
+  auditEvents    AuditEvent[]
+  reservations   StockReservation[]
+  internalNotes  InternalNote[]
+  replyTemplates ReplyTemplate[]
+  syncRuns       SyncRun[]
+  reconciliationConflicts ReconciliationConflict[]
+  openingApprovals OpeningStockApproval[]
+
+  @@unique([tenantId, email])
+  @@unique([tenantId, id])
+  @@index([tenantId, active, role])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+model Store {
+  id            String          @id @default(cuid())
+  tenantId      String
+  channel       Channel
+  displayName   String
+  externalId    String?
+  state         ConnectionState @default(MOCK_ONLY)
+  lastSyncAt    DateTime?
+  capabilities  Json
+  tenant        Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  listings      Listing[]
+  orders        Order[]
+  conversations Conversation[]
+  reconciliationConflicts ReconciliationConflict[]
+  openingApprovals OpeningStockApproval[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, channel, externalId])
+  @@index([tenantId, channel, state])
+}
+
+model Product {
+  id         String          @id @default(cuid())
+  tenantId   String
+  masterSku  String
+  name       String
+  variant    String?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  tenant     Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  listings   Listing[]
+  balances   StockBalance[]
+  movements  StockMovement[]
+  reservations StockReservation[]
+  orderLines OrderLine[]
+  reconciliationConflicts ReconciliationConflict[]
+  openingApprovals OpeningStockApproval[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, masterSku])
+  @@index([tenantId, name])
+}
+
+model StockPool {
+  id        String          @id @default(cuid())
+  tenantId  String
+  code      String
+  name      String
+  isDefault Boolean         @default(false)
+  createdAt DateTime        @default(now())
+  tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  balances  StockBalance[]
+  listings  Listing[]
+  movements StockMovement[]
+  reservations StockReservation[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId, isDefault])
+}
+
+/// Balance is a projection/cache; the movement ledger is the source of truth.
+model StockBalance {
+  tenantId  String
+  poolId    String
+  productId String
+  onHand    Int       @default(0)
+  reserved  Int       @default(0)
+  buffer    Int       @default(0)
+  version   Int       @default(0)
+  updatedAt DateTime  @updatedAt
+  pool      StockPool @relation(fields: [tenantId, poolId], references: [tenantId, id], onDelete: Cascade)
+  product   Product   @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([tenantId, poolId, productId])
+  @@index([tenantId, productId])
+}
+
+model Listing {
+  id          String      @id @default(cuid())
+  tenantId    String
+  productId   String?
+  storeId     String
+  stockPoolId String?
+  externalId  String
+  title       String
+  sellerSku   String?
+  mappedAt    DateTime?
+  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  product     Product?    @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict)
+  store       Store       @relation(fields: [tenantId, storeId], references: [tenantId, id], onDelete: Cascade)
+  stockPool   StockPool?  @relation(fields: [tenantId, stockPoolId], references: [tenantId, id], onDelete: Restrict)
+  orderLines  OrderLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, storeId, externalId])
+  @@index([tenantId, productId])
+  @@index([tenantId, stockPoolId])
+}
+
+model Order {
+  id             String      @id @default(cuid())
+  tenantId       String
+  storeId        String
+  externalId     String
+  customer       String
+  status         OrderState
+  total          Decimal     @db.Decimal(14, 2)
+  itemCount      Int
+  placedAt       DateTime
+  paymentStatus  String      @default("UNKNOWN")
+  paymentMethod  String?
+  shipmentStatus String      @default("NOT_STARTED")
+  trackingNumber String?
+  shippedAt      DateTime?
+  deliveredAt    DateTime?
+  tenant         Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  store          Store       @relation(fields: [tenantId, storeId], references: [tenantId, id], onDelete: Cascade)
+  lines          OrderLine[]
+  statusHistory  OrderStatusHistory[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, storeId, externalId])
+  @@index([tenantId, placedAt, status])
+}
+
+model OrderLine {
+  id        String   @id @default(cuid())
+  tenantId  String
+  orderId   String
+  productId String?
+  listingId String?
+  title     String
+  quantity  Int
+  unitPrice Decimal  @db.Decimal(14, 2)
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  order     Order    @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
+  product   Product? @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict)
+  listing   Listing? @relation(fields: [tenantId, listingId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, orderId])
+}
+
+/// Append-only domain service writes signed quantity deltas and an idempotency key.
+model StockMovement {
+  id             String            @id @default(cuid())
+  tenantId       String
+  productId      String
+  poolId         String
+  type           StockMovementType
+  quantity       Int
+  reason         String
+  reference      String?
+  idempotencyKey String
+  actorId        String
+  createdAt      DateTime          @default(now())
+  tenant         Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  product        Product           @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict)
+  pool           StockPool         @relation(fields: [tenantId, poolId], references: [tenantId, id], onDelete: Restrict)
+  actor          User              @relation(fields: [tenantId, actorId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, productId, poolId, createdAt])
+}
+
+model StockReservation {
+  id             String           @id @default(cuid())
+  tenantId       String
+  productId      String
+  poolId         String
+  actorId        String
+  reference      String
+  quantity       Int
+  state          ReservationState @default(ACTIVE)
+  idempotencyKey String
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  tenant         Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  product        Product          @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict)
+  pool           StockPool        @relation(fields: [tenantId, poolId], references: [tenantId, id], onDelete: Restrict)
+  actor          User             @relation(fields: [tenantId, actorId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, idempotencyKey])
+  @@unique([tenantId, reference, productId, poolId])
+  @@index([tenantId, state, createdAt])
+}
+
+model Conversation {
+  id          String            @id @default(cuid())
+  tenantId    String
+  storeId     String
+  externalId  String
+  customer    String
+  preview     String
+  status      ConversationState @default(OPEN)
+  unreadCount Int               @default(0)
+  assigneeId  String?
+  updatedAt   DateTime          @updatedAt
+  tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  store       Store             @relation(fields: [tenantId, storeId], references: [tenantId, id], onDelete: Cascade)
+  assignee    User?               @relation("Assignee", fields: [tenantId, assigneeId], references: [tenantId, id], onDelete: Restrict)
+  messages    Message[]
+  internalNotes InternalNote[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, storeId, externalId])
+  @@index([tenantId, status, updatedAt])
+}
+
+model Message {
+  id             String           @id @default(cuid())
+  tenantId       String
+  conversationId String
+  direction      MessageDirection
+  body           String
+  deliveryState  DeliveryState
+  externalId     String?
+  idempotencyKey String?
+  createdAt      DateTime         @default(now())
+  tenant         Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  conversation   Conversation     @relation(fields: [tenantId, conversationId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, conversationId, createdAt])
+  @@unique([tenantId, idempotencyKey])
+}
+
+model AuditEvent {
+  id         String   @id @default(cuid())
+  tenantId   String
+  actorId    String
+  action     String
+  resource   String
+  resourceId String
+  reason     String?
+  before     Json?
+  after      Json?
+  createdAt  DateTime @default(now())
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  actor      User     @relation(fields: [tenantId, actorId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, resource, resourceId])
+}
+
+/// Database transaction commits the domain change and this event together.
+model OutboxEvent {
+  id             String      @id @default(cuid())
+  tenantId       String
+  aggregateType  String
+  aggregateId    String
+  eventType      String
+  payload        Json
+  idempotencyKey String
+  state          OutboxState @default(PENDING)
+  attempts       Int         @default(0)
+  availableAt    DateTime    @default(now())
+  createdAt      DateTime    @default(now())
+  processedAt    DateTime?
+  tenant         Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, idempotencyKey])
+  @@index([state, availableAt])
+  @@index([tenantId, aggregateType, aggregateId])
+}
+
+model OrderStatusHistory {
+  id        String   @id @default(cuid())
+  tenantId  String
+  orderId   String
+  status    OrderState
+  updatedAt DateTime @default(now())
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  order     Order    @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, orderId])
+}
+
+model InternalNote {
+  id             String   @id @default(cuid())
+  tenantId       String
+  userId         String
+  conversationId String?
+  content        String
+  createdAt      DateTime @default(now())
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user           User     @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Restrict)
+  conversation   Conversation? @relation(fields: [tenantId, conversationId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, conversationId, createdAt])
+}
+
+model ReplyTemplate {
+  id          String   @id @default(cuid())
+  tenantId    String
+  createdById String
+  name        String
+  content     String
+  createdAt   DateTime @default(now())
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy   User     @relation(fields: [tenantId, createdById], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, name])
+}
+
+model SyncRun {
+  id            String      @id @default(cuid())
+  tenantId      String
+  initiatedById String
+  status        SyncRunState
+  startedAt     DateTime    @default(now())
+  endedAt       DateTime?
+  tenant        Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  initiatedBy   User        @relation(fields: [tenantId, initiatedById], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, startedAt])
+}
+
+model ReconciliationConflict {
+  id             String                @id @default(cuid())
+  tenantId       String
+  storeId        String
+  productId      String
+  resolvedById   String?
+  status         ReconciliationState @default(OPEN)
+  observedQty    Int?
+  desiredQty     Int?
+  reason         String?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  tenant         Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  store          Store               @relation(fields: [tenantId, storeId], references: [tenantId, id], onDelete: Cascade)
+  product        Product             @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict)
+  resolvedBy     User?               @relation(fields: [tenantId, resolvedById], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, status, updatedAt])
+}
+
+model OpeningStockApproval {
+  id             String                @id @default(cuid())
+  tenantId       String
+  storeId        String
+  productId      String
+  approvedById   String?
+  quantity       Int
+  status         OpeningApprovalState @default(PENDING)
+  reason         String?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  tenant         Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  store          Store               @relation(fields: [tenantId, storeId], references: [tenantId, id], onDelete: Cascade)
+  product        Product             @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict)
+  approvedBy     User?               @relation(fields: [tenantId, approvedById], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, status, updatedAt])
+}
