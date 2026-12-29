@@ -20,6 +20,12 @@ enum Role {
   VIEWER
 }
 
+enum UserApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum Channel {
   SHOPEE
   TOKOPEDIA
@@ -141,9 +147,12 @@ model User {
   passwordHash   String
   role           Role            @default(AGENT)
   active         Boolean         @default(true)
+  approvalStatus UserApprovalStatus @default(APPROVED)
+  googleSubject  String?
   createdAt      DateTime        @default(now())
   tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   sessions       Session[]
+  passwordResetTokens PasswordResetToken[]
   assigned       Conversation[]  @relation("Assignee")
   stockMovements StockMovement[]
   auditEvents    AuditEvent[]
@@ -155,8 +164,31 @@ model User {
   openingApprovals OpeningStockApproval[]
 
   @@unique([tenantId, email])
+  @@unique([tenantId, googleSubject])
   @@unique([tenantId, id])
   @@index([tenantId, active, role])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  consumedAt DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([expiresAt])
+}
+
+model AuthRateLimit {
+  key              String   @id
+  hits             Int      @default(0)
+  windowStartedAt  DateTime
+  updatedAt        DateTime @updatedAt
+
+  @@index([updatedAt])
 }
 
 model Session {

@@ -22,8 +22,8 @@ export class OutboxWorker implements OnModuleInit, OnModuleDestroy {
       if (!event || event.state === "COMPLETED") return;
       await this.prisma.client.outboxEvent.update({ where: { id: eventId }, data: { state: "COMPLETED", processedAt: new Date(), attempts: { increment: 1 } } });
     }, { connection: this.redis });
-    await this.enqueuePending();
-    this.timer = setInterval(() => void this.enqueuePending(), 5000);
+    await this.enqueuePending().catch(() => undefined);
+    this.timer = setInterval(() => void this.enqueuePending().catch(() => undefined), 5000);
   }
 
   async onModuleDestroy() {
@@ -42,7 +42,11 @@ export class OutboxWorker implements OnModuleInit, OnModuleDestroy {
     });
     for (const event of events) {
       await this.prisma.client.outboxEvent.update({ where: { id: event.id }, data: { state: "PROCESSING", attempts: { increment: 1 } } });
-      await this.queue.add(event.eventType, { eventId: event.id, tenantId: event.tenantId, idempotencyKey: event.idempotencyKey }, { jobId: event.idempotencyKey, removeOnComplete: true, removeOnFail: false, attempts: 5, backoff: { type: "exponential", delay: 2000 } });
+      try {
+        await this.queue.add(event.eventType, { eventId: event.id, tenantId: event.tenantId, idempotencyKey: event.idempotencyKey }, { jobId: event.id, removeOnComplete: true, removeOnFail: false, attempts: 5, backoff: { type: "exponential", delay: 2000 } });
+      } catch {
+        await this.prisma.client.outboxEvent.update({ where: { id: event.id }, data: { state: "RETRY", availableAt: new Date(Date.now() + 5000) } });
+      }
     }
   }
 }

@@ -6,7 +6,7 @@ import type { PrismaService } from "../database/prisma.service";
 describe("OrdersService", () => {
   const auth: AuthContext = { tenantId: "tenant-a", userId: "user-a", role: "owner" };
   const database: Record<string, any> = {
-    order: { findMany: jest.fn().mockResolvedValue([]), aggregate: jest.fn().mockResolvedValue({ _sum: { total: 1000, itemCount: 2 }, _count: { _all: 1 } }), count: jest.fn().mockResolvedValue(1) },
+    order: { findMany: jest.fn().mockResolvedValue([]), aggregate: jest.fn().mockResolvedValue({ _sum: { total: 1000, itemCount: 2 }, _count: { _all: 1 } }), count: jest.fn().mockResolvedValue(1), groupBy: jest.fn().mockResolvedValue([]) },
     conversation: { count: jest.fn().mockResolvedValue(2) },
   };
   const service = new OrdersService({ client: database } as unknown as PrismaService);

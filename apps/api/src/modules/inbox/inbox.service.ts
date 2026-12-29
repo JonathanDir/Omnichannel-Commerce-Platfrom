@@ -11,7 +11,7 @@ export class InboxService {
   async list(auth: AuthContext) {
     this.assertInboxAccess(auth);
     const conversations = await this.prisma.client.conversation.findMany({
-      where: { tenantId: auth.tenantId },
+      where: { tenantId: auth.tenantId, ...(auth.role === "agent" ? { assigneeId: auth.userId } : {}) },
       orderBy: { updatedAt: "desc" },
       include: {
         store: { select: { channel: true, displayName: true, state: true } },
@@ -22,6 +22,16 @@ export class InboxService {
       take: 100,
     });
     return { mode: "MOCK_ONLY", data: conversations };
+  }
+
+  async listAgents(auth: AuthContext) {
+    if (!["owner", "admin", "manager", "cs_supervisor"].includes(auth.role)) throw new ForbiddenException("Hanya supervisor atau administrator yang dapat melihat daftar agen.");
+    const data = await this.prisma.client.user.findMany({
+      where: { tenantId: auth.tenantId, active: true, role: { in: ["AGENT", "CS_SUPERVISOR"] } },
+      select: { id: true, name: true, email: true, role: true },
+      orderBy: { name: "asc" },
+    });
+    return { data };
   }
 
   async templates(auth: AuthContext) {
@@ -46,9 +56,10 @@ export class InboxService {
 
     const conversation = await this.prisma.client.conversation.findFirst({
       where: { id: conversationId, tenantId: auth.tenantId },
-      select: { id: true, status: true },
+      select: { id: true, status: true, assigneeId: true },
     });
     if (!conversation) throw new NotFoundException("Percakapan tidak ditemukan.");
+    this.assertAgentAssignment(auth, conversation.assigneeId);
 
     return this.prisma.client.$transaction(async (tx) => {
       const prior = await tx.message.findFirst({ where: { tenantId: auth.tenantId, idempotencyKey: input.idempotencyKey } });
@@ -89,8 +100,9 @@ export class InboxService {
 
   async setStatus(auth: AuthContext, conversationId: string, input: ConversationStatusDto) {
     this.assertInboxAccess(auth);
-    const existing = await this.prisma.client.conversation.findFirst({ where: { id: conversationId, tenantId: auth.tenantId }, select: { status: true } });
+    const existing = await this.prisma.client.conversation.findFirst({ where: { id: conversationId, tenantId: auth.tenantId }, select: { status: true, assigneeId: true } });
     if (!existing) throw new NotFoundException("Percakapan tidak ditemukan.");
+    this.assertAgentAssignment(auth, existing.assigneeId);
     const updated = await this.prisma.client.conversation.update({ where: { tenantId_id: { tenantId: auth.tenantId, id: conversationId } }, data: { status: input.status } });
     await this.prisma.client.auditEvent.create({ data: { tenantId: auth.tenantId, actorId: auth.userId, action: "inbox.status_changed", resource: "conversation", resourceId: conversationId, before: { status: existing.status }, after: { status: updated.status } } });
     return { data: updated, source: "WORKSPACE_DATA" };
@@ -112,8 +124,9 @@ export class InboxService {
 
   async addNote(auth: AuthContext, conversationId: string, input: InternalNoteDto) {
     this.assertInboxAccess(auth);
-    const conversation = await this.prisma.client.conversation.findFirst({ where: { id: conversationId, tenantId: auth.tenantId }, select: { id: true } });
+    const conversation = await this.prisma.client.conversation.findFirst({ where: { id: conversationId, tenantId: auth.tenantId }, select: { id: true, assigneeId: true } });
     if (!conversation) throw new NotFoundException("Percakapan tidak ditemukan.");
+    this.assertAgentAssignment(auth, conversation.assigneeId);
     const data = await this.prisma.client.internalNote.create({ data: { tenantId: auth.tenantId, userId: auth.userId, conversationId: conversation.id, content: input.content.trim() } });
     await this.prisma.client.auditEvent.create({ data: { tenantId: auth.tenantId, actorId: auth.userId, action: "inbox.internal_note_added", resource: "conversation", resourceId: conversation.id, after: { noteId: data.id } } });
     return { data, source: "WORKSPACE_DATA" };
@@ -121,8 +134,9 @@ export class InboxService {
 
   async markRead(auth: AuthContext, conversationId: string) {
     this.assertInboxAccess(auth);
-    const conversation = await this.prisma.client.conversation.findFirst({ where: { id: conversationId, tenantId: auth.tenantId }, select: { id: true } });
+    const conversation = await this.prisma.client.conversation.findFirst({ where: { id: conversationId, tenantId: auth.tenantId }, select: { id: true, assigneeId: true } });
     if (!conversation) throw new NotFoundException("Percakapan tidak ditemukan.");
+    this.assertAgentAssignment(auth, conversation.assigneeId);
     const data = await this.prisma.client.conversation.update({ where: { tenantId_id: { tenantId: auth.tenantId, id: conversation.id } }, data: { unreadCount: 0 } });
     await this.prisma.client.auditEvent.create({ data: { tenantId: auth.tenantId, actorId: auth.userId, action: "inbox.marked_read", resource: "conversation", resourceId: conversation.id } });
     return { data, source: "WORKSPACE_DATA" };
@@ -130,5 +144,9 @@ export class InboxService {
 
   private assertInboxAccess(auth: AuthContext) {
     if (!["owner", "admin", "manager", "agent", "cs_supervisor"].includes(auth.role)) throw new ForbiddenException("Peran pengguna ini tidak memiliki akses ke percakapan pelanggan.");
+  }
+
+  private assertAgentAssignment(auth: AuthContext, assigneeId: string | null) {
+    if (auth.role === "agent" && assigneeId !== auth.userId) throw new ForbiddenException("Agen hanya dapat mengakses percakapan yang ditugaskan kepadanya.");
   }
 }

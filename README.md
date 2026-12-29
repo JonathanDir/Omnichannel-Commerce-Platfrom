@@ -1,30 +1,23 @@
-# IPTEKNESIA Commerce Desk
+# IPTEKNESIA Omnichannel
 
-Workspace implementasi aplikasi Omnichannel Commerce & Customer Service Management. PRD v2 menjadi baseline produk; status kerja rinci berada di [`docs/implementation-status.md`](docs/implementation-status.md).
+## Local development with Supabase
 
-## Teknologi
+The default database path is a hosted Supabase PostgreSQL project. Docker is not required for the database. Follow [Supabase setup](docs/setup/supabase.md), copy `.env.example` to `.env`, and enter the project connection strings locally. Do not commit `.env` or share database passwords in chat.
 
-- `apps/web`: Next.js App Router, React, TypeScript.
-- `apps/api`: NestJS REST API (`/api/v1`).
-- `packages/contracts`: tipe bersama untuk kanal dan data operasional.
-- `packages/database`: Prisma ORM dan PostgreSQL.
-- Redis disediakan pada `docker-compose.yml` sebagai fondasi antrian kerja.
+Start the web app and NestJS API with:
 
-## Menyiapkan mesin lokal
+```powershell
+pnpm install
+pnpm db:generate
+pnpm db:migrate
+pnpm db:seed
+pnpm dev
+```
 
-Prasyarat: Node.js 24 LTS, pnpm 12, dan Docker Desktop.
+`pnpm dev` serves the web app at `http://localhost:3000` and the API at `http://localhost:4000`. The seed creates a local owner login; demo data is opt-in and must only be used in a development/demo Supabase project. Redis is optional unless you explicitly enable the legacy outbox worker.
 
-1. Salin `.env.example` menjadi `.env`. Isi `SEED_WORKSPACE_*` dan `SEED_OWNER_*` secara lokal untuk membuat akun owner pertama. Kata sandi seed minimal 12 karakter.
-2. Jalankan `docker compose up -d` untuk PostgreSQL dan Redis.
-3. Jalankan `pnpm install`.
-4. Jalankan `pnpm db:generate`, lalu `pnpm db:migrate`.
-5. Jalankan `pnpm db:seed`. Seed tidak memiliki password bawaan. Untuk contoh data lokal, set `SEED_DEMO_DATA=true` (hanya non-production) sebelum seed. Akun Admin, Staf Inventaris, dan Supervisor CS bersifat opsional; isi pasangan `SEED_ADMIN_*`, `SEED_INVENTORY_*`, dan `SEED_CS_*` dengan kata sandi lokal masing-masing.
-6. Jalankan `pnpm dev`; web tersedia di `http://localhost:3000`, halaman masuk di `/login`, dan API di `http://localhost:4000/api/v1/health`.
+## Deployment
 
-> Catatan: aplikasi mendukung data workspace dan mode contoh. `SEED_DEMO_DATA=true` membuat data simulasi bertanda mock. API inbox menyimpan balasan dengan status `LOCAL_ONLY`; pesan tidak dikirim ke marketplace. Koneksi marketplace live masih menunggu dokumentasi, izin, dan kredensial resmi. Jangan masukkan token toko nyata ke browser.
+Vercel hosts the Next.js web app. The NestJS API must also run at a reachable HTTPS origin and be set as `NEXT_PUBLIC_API_URL` and `API_URL`; Supabase hosts the PostgreSQL database. See [Supabase setup](docs/setup/supabase.md) for required environment variables and security limits. Marketplace connections and live chat sending remain disabled until provider access is approved and verified.
 
-## Perintah pemeriksaan
-
-`pnpm typecheck`, `pnpm lint`, `pnpm test`, dan `pnpm build` tersedia di root. Lint saat ini memeriksa frontend; API dan database diperiksa dengan TypeScript. Setelah migrasi dan `pnpm db:seed` dengan `SEED_DEMO_DATA=true`, jalankan `./scripts/smoke-local.ps1` di PowerShell untuk menguji alur login, stok, reservasi, dan inbox mock terhadap database lokal.
-
-Endpoint yang tersedia beserta batas kapabilitasnya dicatat di [`docs/api/current-endpoints.md`](docs/api/current-endpoints.md) dan [`docs/integrations/capability-matrix.md`](docs/integrations/capability-matrix.md).
+`docker-compose.yml` is retained only as an optional legacy local environment.

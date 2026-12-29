@@ -11,6 +11,7 @@ export class OrdersService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list(auth: AuthContext, status?: string, channel?: string, from?: string, to?: string, customer?: string) {
+    if (!["owner", "admin", "manager"].includes(auth.role)) throw new ForbiddenException("Role ini tidak memiliki izin membaca daftar pesanan.");
     let normalizedStatus: OrderState | undefined;
     if (status) {
       const candidate = status.toUpperCase();
@@ -39,6 +40,7 @@ export class OrdersService {
   }
 
   async detail(auth: AuthContext, orderId: string) {
+    if (!["owner", "admin", "manager"].includes(auth.role)) throw new ForbiddenException("Role ini tidak memiliki izin membaca detail pesanan.");
     const order = await this.prisma.client.order.findFirst({
       where: { tenantId: auth.tenantId, OR: [{ id: orderId }, { externalId: orderId }] },
       include: { store: { select: { channel: true, displayName: true, state: true } }, lines: { include: { product: { select: { masterSku: true, name: true, variant: true } }, listing: { select: { externalId: true, sellerSku: true } } } }, statusHistory: { orderBy: { updatedAt: "asc" } } },
@@ -71,6 +73,7 @@ export class OrdersService {
   }
 
   async summary(auth: AuthContext, from?: string, to?: string, channel?: string) {
+    if (!["owner", "admin", "manager"].includes(auth.role)) throw new ForbiddenException("Role ini tidak memiliki izin membaca ringkasan pesanan.");
     const start = from ? new Date(from) : undefined;
     const end = to ? new Date(`${to}T23:59:59.999Z`) : undefined;
     if ((start && Number.isNaN(start.getTime())) || (end && Number.isNaN(end.getTime()))) throw new BadRequestException("Rentang tanggal ringkasan tidak valid.");

@@ -16,7 +16,7 @@ describe("InboxService", () => {
       auditEvent: { create: jest.fn() },
     };
     database = {
-      conversation: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue({ id: "conversation-a", status: "OPEN" }) },
+      conversation: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue({ id: "conversation-a", status: "OPEN", assigneeId: "agent-a" }) },
       $transaction: jest.fn((callback: (value: typeof tx) => unknown) => callback(tx)),
     };
     service = new InboxService({ client: database } as unknown as PrismaService);
@@ -24,7 +24,7 @@ describe("InboxService", () => {
 
   it("lists only conversations in the authenticated tenant and labels the result mock-only", async () => {
     await expect(service.list(auth)).resolves.toEqual({ mode: "MOCK_ONLY", data: [] });
-    expect(database.conversation.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { tenantId: "tenant-a" } }));
+    expect(database.conversation.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { tenantId: "tenant-a", assigneeId: "agent-a" } }));
   });
 
   it("stores replies locally and never reports marketplace delivery", async () => {

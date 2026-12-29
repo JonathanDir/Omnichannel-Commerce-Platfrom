@@ -7,6 +7,12 @@ Base URL: `http://localhost:4000/api/v1` in local development. These are IPTEKNE
 | GET | `/health` | Public | API health and explicit mock/live flags |
 | GET | `/integrations/capabilities` | Public | Per-channel capability placeholders; no API access is claimed |
 | POST | `/auth/login` | Public, trusted Origin required | Verify workspace/email/password and set opaque HttpOnly session cookie |
+| GET | `/auth/providers` | Public | Report whether Google OAuth and the selected password-reset email provider are configured; Mailtrap sandbox counts only outside production |
+| POST | `/auth/register` | Public, trusted Origin required | Record an access request as a pending Viewer; does not grant workspace access |
+| POST | `/auth/forgot-password` | Public, trusted Origin required | Return neutral acceptance and send a one-time reset link when Resend is configured |
+| POST | `/auth/reset-password` | Public, trusted Origin required | Consume a valid one-time token, update password, revoke existing sessions |
+| GET | `/auth/google/start?workspaceSlug=` | Public | Begin Google authorization-code/PKCE flow; callback URI is `${API_URL}/api/v1/auth/google/callback` |
+| GET | `/auth/google/callback` | OAuth callback | Validate state/nonce/Google identity and set an approved user's session |
 | GET | `/auth/me` | Session cookie | Return current user and workspace |
 | POST | `/auth/logout` | Session cookie, trusted Origin required | Revoke this server-side session and clear cookie |
 | GET | `/inventory/products` | Session cookie, tenant scoped | Read Master SKU inventory from the default logical stock pool |

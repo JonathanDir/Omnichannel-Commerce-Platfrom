@@ -25,14 +25,15 @@ async function main() {
       update: { name: "Stok utama", isDefault: true },
       create: { tenantId: tenant.id, code: "MAIN", name: "Stok utama", isDefault: true },
     });
+    const ownerPasswordHash = hashSeedPassword(SEED_OWNER_PASSWORD);
     const owner = await prisma.user.upsert({
       where: { tenantId_email: { tenantId: tenant.id, email: SEED_OWNER_EMAIL.trim().toLowerCase() } },
-      update: { name: SEED_OWNER_NAME.trim(), active: true },
+      update: { name: SEED_OWNER_NAME.trim(), passwordHash: ownerPasswordHash, role: "OWNER", active: true },
       create: {
         tenantId: tenant.id,
         email: SEED_OWNER_EMAIL.trim().toLowerCase(),
         name: SEED_OWNER_NAME.trim(),
-        passwordHash: hashSeedPassword(SEED_OWNER_PASSWORD),
+        passwordHash: ownerPasswordHash,
         role: "OWNER",
       },
     });
@@ -67,10 +68,11 @@ async function seedConfiguredUsers(prisma: ReturnType<typeof createDatabaseClien
     if (!email || !name || !password || password.length < 12) {
       throw new Error(`${entry.prefix}_EMAIL, _NAME, dan _PASSWORD wajib lengkap; kata sandi minimal 12 karakter.`);
     }
+    const passwordHash = hashSeedPassword(password);
     await prisma.user.upsert({
       where: { tenantId_email: { tenantId, email: email.trim().toLowerCase() } },
-      update: { name: name.trim(), role: entry.role, active: true },
-      create: { tenantId, email: email.trim().toLowerCase(), name: name.trim(), passwordHash: hashSeedPassword(password), role: entry.role },
+      update: { name: name.trim(), passwordHash, role: entry.role, active: true },
+      create: { tenantId, email: email.trim().toLowerCase(), name: name.trim(), passwordHash, role: entry.role },
     });
   }
 }

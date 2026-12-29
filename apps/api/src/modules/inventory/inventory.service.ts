@@ -8,6 +8,7 @@ export class InventoryService {
   constructor(private readonly prisma: PrismaService) {}
 
   async listProducts(auth: AuthContext, poolId?: string) {
+    if (!["owner", "admin", "manager", "inventory_staff"].includes(auth.role)) throw new ForbiddenException("Role ini tidak memiliki izin membaca persediaan.");
     const pool = poolId
       ? await this.prisma.client.stockPool.findFirst({ where: { id: poolId, tenantId: auth.tenantId } })
       : await this.prisma.client.stockPool.findFirst({ where: { tenantId: auth.tenantId, isDefault: true } });
@@ -34,6 +35,7 @@ export class InventoryService {
   }
 
   async listMovements(auth: AuthContext, productId?: string, poolId?: string) {
+    if (!["owner", "admin", "manager", "inventory_staff"].includes(auth.role)) throw new ForbiddenException("Role ini tidak memiliki izin membaca riwayat persediaan.");
     const where = { tenantId: auth.tenantId, ...(productId ? { productId } : {}), ...(poolId ? { poolId } : {}) };
     if (productId && !(await this.prisma.client.product.findFirst({ where: { id: productId, tenantId: auth.tenantId }, select: { id: true } }))) throw new NotFoundException("Produk tidak ditemukan.");
     if (poolId && !(await this.prisma.client.stockPool.findFirst({ where: { id: poolId, tenantId: auth.tenantId }, select: { id: true } }))) throw new NotFoundException("Stock pool tidak ditemukan.");

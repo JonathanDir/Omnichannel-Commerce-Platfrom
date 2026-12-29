@@ -12,3 +12,5 @@ packages/database/prisma/generated/
 .vercel/
 .venv/
 *.zip
+.vercel
+.env*

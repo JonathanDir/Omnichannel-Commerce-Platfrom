@@ -49,3 +49,11 @@ export const products = [
 ];
 
 export type { ChannelId };
+
+/** Local-only aliases used to demonstrate lookup. They are not registered provider barcodes. */
+export const demoBarcodeAliases: Record<string, string> = {
+  "8997234560012": "IPT-KBL-002",
+  "8997234560013": "IPT-HUB-014",
+  "8997234560014": "IPT-MSE-008",
+  "8997234560015": "IPT-STD-021",
+};

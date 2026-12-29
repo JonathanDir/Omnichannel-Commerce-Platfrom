@@ -29,7 +29,7 @@ export class ReportsService {
         order.externalId,
         order.store.channel,
         order.store.displayName,
-        order.customer,
+        ["owner", "admin", "manager"].includes(auth.role) ? order.customer : "Disamarkan",
         order.status,
         order.total.toString(),
         order.itemCount,

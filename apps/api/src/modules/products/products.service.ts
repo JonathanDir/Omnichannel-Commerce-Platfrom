@@ -10,6 +10,7 @@ export class ProductsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list(auth: AuthContext, search?: string) {
+    if (!["owner", "admin", "manager", "inventory_staff"].includes(auth.role)) throw new ForbiddenException("Role ini tidak memiliki izin membaca katalog produk.");
     const products = await this.prisma.client.product.findMany({
       where: { tenantId: auth.tenantId, ...(search?.trim() ? { OR: [{ masterSku: { contains: search.trim(), mode: "insensitive" as const } }, { name: { contains: search.trim(), mode: "insensitive" as const } }] } : {}) },
       orderBy: { masterSku: "asc" },

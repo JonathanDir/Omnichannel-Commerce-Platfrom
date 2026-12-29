@@ -22,4 +22,6 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
 
   get user() { return this.client.user; }
   get session() { return this.client.session; }
+  get tenant() { return this.client.tenant; }
+  get passwordResetToken() { return this.client.passwordResetToken; }
 }
