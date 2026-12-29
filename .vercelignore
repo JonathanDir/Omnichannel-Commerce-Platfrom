@@ -1,0 +1,16 @@
+.env
+.env.*
+**/.env
+**/.env.*
+.venv/
+.venv.zip
+**/.venv/
+**/node_modules/
+**/.next/
+**/dist/
+**/coverage/
+*.zip
+*.dump
+*.sql.gz
+*.pem
+*.key
